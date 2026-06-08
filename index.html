@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>My Budget Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased pb-10">
+
+    <div class="max-w-md mx-auto px-4 pt-6">
+        <header class="mb-6 flex justify-between items-center">
+            <h1 class="text-2xl font-bold">บันทึกรายจ่าย</h1>
+            <button onclick="setBudget()" class="text-xs bg-slate-200 text-slate-700 px-3 py-1.5 rounded-full font-medium">
+                ⚙️ ตั้งงบประมาณ
+            </button>
+        </header>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-6">
+            <div class="flex justify-between items-end mb-2">
+                <div>
+                    <p class="text-xs text-slate-400 font-medium">ใช้ไปแล้วเดือนนี้</p>
+                    <p class="text-3xl font-bold tracking-tight text-slate-900">฿<span id="txt-expense">0</span></p>
+                </div>
+                <div class="text-right">
+                    <p class="text-xs text-slate-400 font-medium">งบประมาณทั้งหมด</p>
+                    <p class="text-sm font-semibold text-slate-600">฿<span id="txt-budget">10,000</span></p>
+                </div>
+            </div>
+
+            <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden mt-3">
+                <div id="progress-bar" class="bg-emerald-500 h-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <p id="txt-status-msg" class="text-xs text-emerald-600 mt-2 font-medium">เริ่มต้นบันทึกรายการของคุณได้เลย</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+            <h2 class="text-sm font-semibold mb-4 text-slate-400 uppercase tracking-wider">บันทึกด่วน</h2>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1">จำนวนเงิน (บาท)</label>
+                    <input type="number" id="input-amount" placeholder="0.00" inputmode="decimal"
+                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-lg font-semibold focus:outline-none focus:border-indigo-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-2">หมวดหมู่</label>
+                    <div class="grid grid-cols-4 gap-2" id="category-group">
+                        <button onclick="selectCategory(this, '🍱 อาหาร')" class="cat-btn py-2 text-sm bg-slate-50 rounded-xl border border-slate-100 font-medium">🍱 อาหาร</button>
+                        <button onclick="selectCategory(this, '☕️ กาแฟ')" class="cat-btn py-2 text-sm bg-slate-50 rounded-xl border border-slate-100 font-medium">☕️ กาแฟ</button>
+                        <button onclick="selectCategory(this, '🚗 เดินทาง')" class="cat-btn py-2 text-sm bg-slate-50 rounded-xl border border-slate-100 font-medium">🚗 เดินทาง</button>
+                        <button onclick="selectCategory(this, '🛍️ ช้อปปิ้ง')" class="cat-btn py-2 text-sm bg-slate-50 rounded-xl border border-slate-100 font-medium">🛍️ ช้อปปิ้ง</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1">หมายเหตุ (ไม่จำเป็นต้องระบุ)</label>
+                    <input type="text" id="input-note" placeholder="ระบุรายละเอียด..."
+                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500">
+                </div>
+
+                <button onclick="saveData()" id="btn-submit" class="w-full bg-slate-900 text-white rounded-xl py-3.5 font-semibold shadow-md active:scale-[0.98] transition-transform">
+                    บันทึกรายการ
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ⚠️ วาง URL ที่ได้มาจาก Google Apps Script ตรงนี้ครับ
+        const API_URL = 'YOUR_GOOGLE_APPS_SCRIPT_URL_HERE'; 
+
+        let selectedCategory = '';
+        let currentBudget = parseFloat(localStorage.getItem('my_budget')) || 10000;
+        let totalExpense = 0;
+
+        // เริ่มต้นแอป
+        window.onload = function() {
+            document.getElementById('txt-budget').innerText = currentBudget.toLocaleString();
+            fetchCurrentExpense();
+        };
+
+        // ฟังก์ชันเลือกหมวดหมู่
+        function selectCategory(btn, category) {
+            document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('bg-indigo-50', 'border-indigo-400', 'text-indigo-600'));
+            btn.classList.add('bg-indigo-50', 'border-indigo-400', 'text-indigo-600');
+            selectedCategory = category;
+        }
+
+        // ฟังก์ชันตั้งงบประมาณ (เซฟลงเครื่องเดี่ยวนั้นๆ)
+        function setBudget() {
+            let b = prompt("ระบุงบประมาณรายเดือนใหม่ของคุณ (บาท):", currentBudget);
+            if(b && !isNaN(b)) {
+                currentBudget = parseFloat(b);
+                localStorage.setItem('my_budget', currentBudget);
+                document.getElementById('txt-budget').innerText = currentBudget.toLocaleString();
+                updateProgressBar();
+            }
+        }
+
+        // ดึงยอดรวมรายจ่ายปัจจุบันมาจาก Google Sheet
+        async function fetchCurrentExpense() {
+            try {
+                let res = await fetch(API_URL);
+                let data = await res.json();
+                totalExpense = data.totalExpense;
+                document.getElementById('txt-expense').innerText = totalExpense.toLocaleString();
+                updateProgressBar();
+            } catch (err) {
+                console.error("โหลดข้อมูลล้มเหลว", err);
+            }
+        }
+
+        // อัปเดต แถบสถานะตามสี
+        function updateProgressBar() {
+            let percent = (totalExpense / currentBudget) * 100;
+            if(percent > 100) percent = 100;
+
+            let bar = document.getElementById('progress-bar');
+            let msg = document.getElementById('txt-status-msg');
+            bar.style.width = percent + '%';
+
+            // เงื่อนไขเปลี่ยนสีแถบสถานะและคำเตือนสติ
+            if(percent >= 100) {
+                bar.className = "bg-rose-500 h-full transition-all duration-500";
+                msg.innerText = "🚨 งบประมาณเต็มแล้ว! งดใช้จ่ายไม่จำเป็น";
+                msg.className = "text-xs text-rose-500 mt-2 font-medium";
+            } else if(percent >= 80) {
+                bar.className = "bg-amber-500 h-full transition-all duration-500";
+                msg.innerText = "⚠️ ใช้ไปมากกว่า 80% แล้วนะ ระวังเงินหมดก่อนสิ้นเดือน";
+                msg.className = "text-xs text-amber-500 mt-2 font-medium";
+            } else {
+                bar.className = "bg-emerald-500 h-full transition-all duration-500";
+                msg.innerText = `👍 ใช้ไปแล้ว ${percent.toFixed(0)}% ของงบประมาณ ควบคุมเงินได้ดีเยี่ยม`;
+                msg.className = "text-xs text-emerald-600 mt-2 font-medium";
+            }
+        }
+
+        // ส่งข้อมูลบันทึกรายจ่ายไปหา Google Sheet
+        async function saveData() {
+            let amountInput = document.getElementById('input-amount');
+            let noteInput = document.getElementById('input-note');
+            let btn = document.getElementById('btn-submit');
+
+            if(!amountInput.value || parseFloat(amountInput.value) <= 0) {
+                alert('กรุณากรอกจำนวนเงินให้ถูกต้อง');
+                return;
+            }
+            if(!selectedCategory) {
+                alert('กรุณาเลือกหมวดหมู่');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerText = 'กำลังบันทึก...';
+
+            let payload = {
+                amount: parseFloat(amountInput.value),
+                category: selectedCategory,
+                note: noteInput.value || "-"
+            };
+
+            try {
+                await fetch(API_URL, {
+                    method: 'POST',
+                    mode: 'no-cors', // บังคับให้ข้าม CORS เพื่อยิงข้ามเว็บได้ง่ายขึ้น
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                // อัปเดตหน้าจอทันทีเมื่อบันทึกสำเร็จแบบคร่าวๆ ก่อนรีโหลดข้อมูลจริง
+                totalExpense += payload.amount;
+                document.getElementById('txt-expense').innerText = totalExpense.toLocaleString();
+                updateProgressBar();
+
+                // ล้างฟอร์ม
+                amountInput.value = '';
+                noteInput.value = '';
+                
+                alert('บันทึกสำเร็จแล้ว!');
+                fetchCurrentExpense(); // อัปเดตข้อมูลจริงจากชีทอีกรอบ
+            } catch(err) {
+                alert('เกิดข้อผิดพลาดในการเชื่อมต่อ');
+                console.error(err);
+            } finally {
+                btn.disabled = false;
+                btn.innerText = 'บันทึกรายการ';
+            }
+        }
+    </script>
+</body>
+</html>
